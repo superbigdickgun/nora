@@ -86,7 +86,7 @@ function initFightPreview(){
 }
 function syncFightPreview(c){
  if(!c)return;initFightPreview();if(!fightPreviewScene)return;
- if(fightPreviewFishId!==c.fish.id){if(fightPreviewFish)fightPreviewScene.remove(fightPreviewFish);fightPreviewFish=makeCreature(c.fish);fightPreviewFish.scale.multiplyScalar(.62);fightPreviewFish.position.set(.82,-.18,-.12);fightPreviewFish.rotation.y=Math.PI/2;fightPreviewScene.add(fightPreviewFish);fightPreviewFishId=c.fish.id}const weak={shock:[.62,-.22],armored:[.42,.34],heavy:[.42,.34],latch:[-.48,-.32],quick:[.1,-.15],dart:[.1,-.15],lunge:[.1,-.15],drag:[0,.48],bell:[0,.48],bite:[.4,.08],scream:[.4,.08],grab:[-.35,.2]};const target=weak[c.fish.behavior]||[0,-.15];fightPreviewTarget.position.set(.05+target[0]*.48,-.18-target[1]*.32,.08);
+ if(fightPreviewFishId!==c.fish.id){if(fightPreviewFish)fightPreviewScene.remove(fightPreviewFish);fightPreviewFish=makeCreature(c.fish);fightPreviewFish.scale.multiplyScalar(.62);fightPreviewFish.position.set(.82,-.18,-.12);fightPreviewFish.rotation.y=Math.PI/2;fightPreviewScene.add(fightPreviewFish);fightPreviewFishId=c.fish.id}const weak={shock:[.62,-.22],armored:[.42,.34],heavy:[.42,.34],latch:[-.48,-.32],quick:[Math.sin((c.age||0)*.72)*.62,Math.cos((c.age||0)*.9)*.3],dart:[Math.sin((c.age||0)*.72)*.62,Math.cos((c.age||0)*.9)*.3],lunge:[Math.sin((c.age||0)*.72)*.62,Math.cos((c.age||0)*.9)*.3],drag:[0,.48],bell:[0,.48],bite:[.4,.08],scream:[.4,.08],grab:[-.35,.2]};const target=weak[c.fish.behavior]||[0,-.15];fightPreviewTarget.position.set(.05+target[0]*.48,-.18-target[1]*.32,.08);
 }
 function renderFightPreview(t){
  if(!fightPreviewRenderer||!fightPreviewScene)return;
