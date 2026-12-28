@@ -4,7 +4,14 @@ app.use(express.static(path.join(__dirname,"public")));app.get("/health",(_,r)=>
 const rooms=new Map();
 const fish=[["catfish","Сом обыкновенный",145,128,24,18,"fish"],["flathead","Плоскоголовый сом",205,165,27,21,"fish"],["bluecat","Синий сом",285,205,31,24,"fish"],["wels","Европейский сом",430,270,37,29,"fish"],["redtail","Краснохвостый сом",360,235,34,27,"fish"],["glasscat","Стеклянный сом",175,145,25,20,"fish"],["armoredcat","Панцирный сом",320,260,29,25,"fish"],["abysscat","Бездна-сом",690,340,43,39,"monster"],["pike","Щука",105,92,20,16,"fish"],["eel","Электроугорь",190,112,22,23,"fish"],["burbot","Налим",125,118,22,17,"fish"],["sturgeon","Осётр",260,190,31,25,"fish"],["silurus","Гигантский сом",390,245,38,30,"fish"],["drowned","Утопленник",290,155,28,28,"monster"],["lamprey","Костяная минога",330,170,30,31,"monster"],["mother","Дитя Матери",560,245,37,38,"monster"],["bell","Колокольный сом",820,320,44,45,"monster"],["angler","Чёртова рыба",470,210,35,34,"monster"],["jaw","Безглазая пасть",680,285,42,41,"monster"]].map(a=>({id:a[0],name:a[1],value:a[2],hp:a[3],pull:a[4],damage:a[5],kind:a[6]}));
 const traits={
- catfish:{size:1.42,color:0x594d43,pattern:"whiskers",behavior:"drag",label:"Усатый тяжеловес"},\n flathead:{size:1.62,color:0x74604b,pattern:"flathead",behavior:"ambush",label:"Плоскоголовый засадник"},\n bluecat:{size:1.82,color:0x405b72,pattern:"whiskers",behavior:"surge",label:"Синий речной гигант"},\n wels:{size:2.12,color:0x343b37,pattern:"whiskers",behavior:"drag",label:"Европейский исполин"},\n redtail:{size:1.94,color:0x553b32,pattern:"redtail",behavior:"lunge",label:"Краснохвостый боец"},\n glasscat:{size:1.28,color:0x91aaa0,pattern:"glass",behavior:"quick",label:"Полупрозрачный призрак"},\n armoredcat:{size:1.78,color:0x555d58,pattern:"armor",behavior:"heavy",label:"Панцирный сом"},\n abysscat:{size:2.28,color:0x242c35,pattern:"eldritch",behavior:"bell",label:"Сом из чёрной воды"},
+ catfish:{size:1.42,color:0x594d43,pattern:"whiskers",behavior:"drag",label:"Усатый тяжеловес"},
+ flathead:{size:1.62,color:0x74604b,pattern:"flathead",behavior:"ambush",label:"Плоскоголовый засадник"},
+ bluecat:{size:1.82,color:0x405b72,pattern:"whiskers",behavior:"surge",label:"Синий речной гигант"},
+ wels:{size:2.12,color:0x343b37,pattern:"whiskers",behavior:"drag",label:"Европейский исполин"},
+ redtail:{size:1.94,color:0x553b32,pattern:"redtail",behavior:"lunge",label:"Краснохвостый боец"},
+ glasscat:{size:1.28,color:0x91aaa0,pattern:"glass",behavior:"quick",label:"Полупрозрачный призрак"},
+ armoredcat:{size:1.78,color:0x555d58,pattern:"armor",behavior:"heavy",label:"Панцирный сом"},
+ abysscat:{size:2.28,color:0x242c35,pattern:"eldritch",behavior:"bell",label:"Сом из чёрной воды"},
  pike:{size:1.28,color:0x52694a,pattern:"mottled",behavior:"lunge",label:"Засадный хищник"},
  eel:{size:1.35,color:0x496b5e,pattern:"electric",behavior:"shock",label:"Электрический"},
  burbot:{size:1.18,color:0x74604b,pattern:"mottled",behavior:"ambush",label:"Ночной засадник"},
