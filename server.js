@@ -1,71 +1,30 @@
 const express=require("express"),http=require("http"),path=require("path");
-const {Server}=require("socket.io");
-const app=express(),server=http.createServer(app),io=new Server(server);
-app.use(express.static(path.join(__dirname,"public")));
-app.get("/health",(_,r)=>r.json({ok:true}));
+const app=express(),server=http.createServer(app),io=new(require("socket.io").Server)(server);
+app.use(express.static(path.join(__dirname,"public")));app.get("/health",(_,r)=>r.json({ok:true}));
 const rooms=new Map();
-const fish=[
- {id:"roach",name:"Плотва",value:12,diff:1,weight:"мелкая",desc:"Суетливая мелочь"},
- {id:"perch",name:"Окунь",value:22,diff:1.2,weight:"мелкая",desc:"Колючий и злой"},
- {id:"bream",name:"Лещ",value:38,diff:1.4,weight:"средняя",desc:"Упрямо ложится на дно"},
- {id:"pike",name:"Щука",value:65,diff:1.8,weight:"крупная",desc:"Резкие броски в сторону"},
- {id:"catfish",name:"Сом",value:95,diff:2,weight:"крупная",desc:"Тянет в коряги"},
- {id:"eel",name:"Угорь",value:80,diff:2.1,weight:"средняя",desc:"Извивается и ослабляет леску"},
- {id:"cray",name:"Речной рак",value:34,diff:1.3,weight:"мелкая",desc:"Цепляется за камни"},
- {id:"lamprey",name:"Минога",value:115,diff:2.4,weight:"редкая",desc:"Присасывается к руке"},
- {id:"drowned",name:"Утопленник",value:190,diff:2.8,weight:"аномалия",desc:"Не должен быть живым"},
- {id:"mother",name:"Малёк Матери",value:320,diff:3.3,weight:"реликт",desc:"Зовёт что-то из глубины"}
-];
-const gear={
- hand:[{id:"grip",name:"Клешня",cost:0,desc:"+стабильность хватки"},{id:"hook",name:"Крюк",cost:90,desc:"+сила рывка, сложнее удержать"},{id:"suction",name:"Присоска",cost:140,desc:"меньше срывов"},{id:"magnet",name:"Магнит",cost:180,desc:"шанс металлолома"}],
- forearm:[{id:"steel",name:"Стальная манжета",cost:0,desc:"базовая защита"},{id:"spikes",name:"Шипы",cost:120,desc:"отпугивают мелких тварей"},{id:"coil",name:"Катушка",cost:190,desc:"короткий импульс против аномалий"}],
- wrist:[{id:"lamp",name:"Фонарь",cost:0,desc:"видит опасные зоны"},{id:"knife",name:"Нож",cost:110,desc:"разрезать захват"},{id:"sensor",name:"Эхолот",cost:160,desc:"показывает поведение добычи"}],
- bait:[{id:"bread",name:"Хлеб",cost:0,desc:"обычная рыба"},{id:"blood",name:"Кровавая приманка",cost:35,desc:"+ценная добыча, +опасность"},{id:"glow",name:"Светляк",cost:55,desc:"ночной улов"},{id:"bonebait",name:"Костяная наживка",cost:80,desc:"аномалии и реликты"}]
-};
-function initial(code){return {code,players:{},bank:160,day:1,night:false,weather:"Туман",phase:"base",message:"Мотор заглох у старой коряги. Река ждёт.",catches:{},hauls:[],materials:{scale:0,bone:0,scrap:0,essence:0},buildings:{rack:0,smoke:0,net:0,lab:0},tech:{grip:0,line:0,scanner:0},baitStock:4,upgrades:{hand:"grip",forearm:"steel",wrist:"lamp",bait:"bread"},runs:0,log:[],unlocked:1};}
-function pub(r){return {code:r.code,players:Object.values(r.players),bank:r.bank,day:r.day,night:r.night,weather:r.weather,phase:r.phase,message:r.message,catches:Object.entries(r.catches).map(([owner,c])=>({...c,owner,ownerName:r.players[owner]?.name||"Напарник"})),hauls:r.hauls.slice(-8),materials:r.materials,buildings:r.buildings,tech:r.tech,baitStock:r.baitStock,upgrades:r.upgrades,runs:r.runs,unlocked:r.unlocked,fish:fish.map(({id,name,value,desc})=>({id,name,value,desc})),gear,fishCount:fish.length};}
-function emit(r){io.to(r.code).emit("state",pub(r));}
-function msg(r,m){r.message=m;r.log.push(m);emit(r);}
-function playerRoom(s){return rooms.get(s.data.room);}
-function randFish(r){let pool=fish.slice(0,7);if(r.day>=2)pool=fish.slice(0,9);if(r.day>=4)pool=fish;let bait=r.upgrades.bait;if(bait==="bonebait")pool=pool.filter(x=>["drowned","mother","lamprey","catfish","pike"].includes(x.id));else if(bait==="blood")pool=pool.filter(x=>x.value>=38);else if(bait==="glow"&&r.night)pool=pool.filter(x=>x.value>=22);let roll=Math.random();if(bait==="bonebait"&&roll>.72)return fish[9];if(bait==="blood"&&roll>.8)return fish[8];if(bait==="glow"&&r.night&&roll>.82)return fish[7];return pool[Math.floor(Math.random()*pool.length)]||fish[0];}
-function gearBonus(r){return {grip:r.upgrades.hand==="grip"?12:r.upgrades.hand==="suction"?18:0,hook:r.upgrades.hand==="hook"?20:0,steel:r.upgrades.forearm==="spikes"?5:0};}
-io.on("connection",s=>{
- s.on("join",({code,name})=>{code=String(code||"").toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,6);if(code.length<4)return s.emit("errorMsg","Код комнаты — минимум 4 символа.");let r=rooms.get(code);if(!r){r=initial(code);rooms.set(code,r);}if(Object.keys(r.players).length>=2&&!r.players[s.id])return s.emit("errorMsg","В комнате уже два игрока.");r.players[s.id]={id:s.id,name:String(name||"Нудлер").slice(0,16),hp:100,alive:true,catching:false,role:"Нудлер"};s.join(code);s.data.room=code;s.emit("joined",{code});msg(r,`${r.players[s.id].name} прибыл на базу.`);});
- s.on("act",({type,data={}})=>{const r=playerRoom(s),p=r&&r.players[s.id];if(!r||!p)return;
- const needBase=()=>r.phase==="base";
- if(type==="fish"&&needBase()){
-  if(r.catches[s.id])return;
-  if(r.baitStock<=0&&r.buildings.lab<1)return msg(r,"Приманка закончилась. Купите наживку или постройте лабораторию.");
-  if(r.baitStock>0)r.baitStock--;
-  const f=randFish(r),bonus=gearBonus(r),diff=f.diff+(r.night?.25:0)+(r.weather==="Шторм"?.35:0);
-  r.catches[s.id]={fish:f,progress:0,tension:28,stamina:100,zone:Math.floor(Math.random()*3),phase:"fight",danger:0,bonus};
-  p.catching=true;msg(r,`${p.name}: поклёвка! На крючке ${f.name}. Управляй натяжением — не дай леске лопнуть!`);
- }
- if(type==="reel"&&r.catches[s.id]){
-  let c=r.catches[s.id],dir=data.dir;
-  if(dir==="pull"){c.progress+=8+bonusLine(r);c.tension+=12;c.stamina-=7;}
-  if(dir==="ease"){c.progress+=2;c.tension-=18;c.stamina+=5;}
-  if(dir==="left"||dir==="right"){c.tension-=4;c.progress+=3;c.zone=(c.zone+(dir==="left"?2:1))%3;c.stamina-=2;}
-  if(dir==="burst"){if(c.stamina>=25){c.progress+=22;c.tension+=24;c.stamina-=25;}else c.tension+=8;}
-  if(c.fish.id==="eel"&&dir==="pull")c.progress=Math.max(0,c.progress-3);
-  if(c.fish.id==="catfish"&&c.tension>75)c.progress=Math.max(0,c.progress-5);
-  c.tension=Math.max(0,Math.min(110,c.tension));c.stamina=Math.max(0,Math.min(100,c.stamina));
-  if(c.tension>=100){p.catching=false;delete r.catches[s.id];msg(r,`${c.fish.name} сорвался! Леска не выдержала.`);}
-  else if(c.progress>=100){let value=Math.round(c.fish.value*(r.night?1.35:1)*(1+r.tech.line*.08));r.bank+=value;r.hauls.push({name:c.fish.name,value,by:p.name});r.materials.scale+=Math.random()<.45?1:0;if(c.fish.id==="drowned"||c.fish.id==="mother")r.materials.essence++;if(c.fish.id==="pike"||c.fish.id==="catfish")r.materials.bone++;if(r.upgrades.hand==="magnet"&&Math.random()<.4)r.materials.scrap++;p.catching=false;delete r.catches[s.id];r.runs++;if(r.runs%4===0){r.day++;r.night=!r.night;r.weather=["Туман","Морось","Шторм"][Math.floor(Math.random()*3)];}msg(r,`ПОЙМАНО: ${c.fish.name}! В общий банк +$${value}.`);}
-  else emit(r);
- }
- if(type==="rescue"&&Object.entries(r.catches).some(([owner])=>owner!==s.id)){let [target,c]=Object.entries(r.catches).find(([owner])=>owner!==s.id);c.tension=Math.max(0,c.tension-28);c.progress=Math.min(100,c.progress+9);c.stamina=Math.min(100,c.stamina+18);msg(r,`${p.name} помог вытащить добычу! Натяжение сброшено.`);}
- if(type==="escape"&&r.catches[s.id]){delete r.catches[s.id];p.catching=false;p.hp=Math.max(0,p.hp-8);msg(r,`${p.name} бросил добычу и вырвался. -8 здоровья.`);}
- if(type==="buyBait"&&needBase()){let cost=45;if(r.bank>=cost){r.bank-=cost;r.baitStock+=5;msg(r,"Закуплено 5 порций приманки.");}else msg(r,"В общем банке недостаточно денег.");}
- if(type==="upgrade"&&needBase()){let slot=data.slot,id=data.id,item=(gear[slot]||[]).find(x=>x.id===id);if(!item)return;if(r.upgrades[slot]===id)return msg(r,"Этот модуль уже установлен.");if(r.bank<item.cost)return msg(r,"Не хватает денег в общем банке.");r.bank-=item.cost;r.upgrades[slot]=id;msg(r,`Установлено: ${item.name}. Конфигурация руки обновлена.`);}
- if(type==="build"&&needBase()){let id=data.id,costs={rack:180,smoke:260,net:420,lab:340};if(!costs[id])return;let cost=costs[id];if(r.buildings[id]>= (id==="rack"?3:1))return msg(r,"Это сооружение уже улучшено до максимума.");if(r.bank<cost)return msg(r,`Нужно $${cost} в общем банке.`);r.bank-=cost;r.buildings[id]++;if(id==="rack")r.bank+=0;msg(r,({rack:"Построена сушильная стойка: +10% к продаже материалов.",smoke:"Коптильня готова: каждый четвёртый улов приносит бонус.",net:"Автоматическая сеть установлена: периодически приносит мелкий улов.",lab:"Лаборатория приманок открыта: можно ловить без расхода наживки."})[id]);}
- if(type==="tech"&&needBase()){let id=data.id,cost={grip:220,line:260,scanner:300}[id],max={grip:3,line:3,scanner:1}[id];if(r.tech[id]>=max)return msg(r,"Технология уже изучена полностью.");if(r.bank<cost)return msg(r,`Исследование стоит $${cost}.`);r.bank-=cost;r.tech[id]++;msg(r,`Технология улучшена: ${id}.`);}
- if(type==="sell"&&needBase()){let val=Math.round((r.materials.scale*8+r.materials.bone*18+r.materials.scrap*22+r.materials.essence*55)*(1+r.buildings.rack*.1));if(!val)return msg(r,"Пока нечего перерабатывать.");r.bank+=val;r.materials={scale:0,bone:0,scrap:0,essence:0};msg(r,`Материалы переработаны. Общий банк +$${val}.`);}
- if(type==="sleep"&&needBase()){r.day++;r.night=!r.night;r.weather=["Туман","Морось","Шторм"][Math.floor(Math.random()*3)];msg(r,`Время сменилось: ${r.night?"ночь":"день"} ${r.day}. Погода: ${r.weather}.`);}
- emit(r);
- });
- s.on("disconnect",()=>{let r=playerRoom(s);if(!r)return;delete r.players[s.id];if(!Object.keys(r.players).length)rooms.delete(r.code);else msg(r,"Напарник отключился. Комната останется открытой, пока кто-то здесь.");});
-});
-function bonusLine(r){return r.tech.line*2;}
-setInterval(()=>{for(const r of rooms.values()){if(r.buildings.net>0&&r.phase==="base"&&Math.random()<.12){let v=8+r.buildings.net*6;r.bank+=v;r.log.push(`Автосеть принесла мелкую рыбу: +$${v}.`);emit(r);}if(r.buildings.smoke>0&&r.runs>0&&r.runs%4===0&&r._smokeRun!==r.runs){r._smokeRun=r.runs;r.bank+=30*r.buildings.smoke;msg(r,"Коптильня переработала улов: бонус к общему банку.");}}},15000);
-server.listen(process.env.PORT||3000,()=>console.log("NORA rework running"));
+const fish=[["roach","Плотва",18,30,7,4,"fish"],["perch","Окунь",32,42,10,7,"fish"],["bream","Лещ",48,60,13,8,"fish"],["pike","Щука",85,82,17,14,"fish"],["catfish","Сом",140,125,23,18,"fish"],["eel","Электроугорь",175,105,20,22,"fish"],["drowned","Утопленник",260,145,25,25,"monster"],["lamprey","Костяная минога",310,160,27,28,"monster"],["mother","Дитя Матери",520,230,34,35,"monster"],["bell","Колокольный сом",760,300,40,42,"monster"]].map(a=>({id:a[0],name:a[1],value:a[2],hp:a[3],pull:a[4],damage:a[5],kind:a[6]}));
+const modules=[{id:"hydraulic",name:"Гидравлические пальцы",cost:180,slot:"Кисть",desc:"+25% сила тяги"},{id:"tungsten",name:"Вольфрамовый хват",cost:420,slot:"Кисть",desc:"+55% сила тяги"},{id:"relic",name:"Костяной сервопривод",cost:850,slot:"Кисть",desc:"+90% тяга, артефакт"},{id:"coil",name:"Импульсная катушка",cost:240,slot:"Электроника",desc:"оглушает добычу рывком"},{id:"sonar",name:"Эхолокатор",cost:320,slot:"Электроника",desc:"подсветка находок"},{id:"ward",name:"Контур-оберег",cost:600,slot:"Электроника",desc:"снижает урон монстров"},{id:"armor",name:"Керамическая броня",cost:260,slot:"Предплечье",desc:"+35 здоровья"},{id:"insulated",name:"Изоляция катушки",cost:480,slot:"Предплечье",desc:"защита от электричества"}];
+const builds=[{id:"lamp",name:"Сигнальный фонарь",cost:120,desc:"свет и защита станции"},{id:"winch",name:"Усиленная лебёдка",cost:260,desc:"медленнее растёт натяжение"},{id:"net",name:"Автоматическая сеть",cost:380,desc:"пассивный доход"},{id:"med",name:"Медстанция",cost:300,desc:"восстановление здоровья"},{id:"lab",name:"Лаборатория артефактов",cost:520,desc:"анализ реликтов"}];
+function getRoom(code){if(!rooms.has(code))rooms.set(code,{code,players:{},bank:240,day:1,night:false,weather:"Туман",catches:{},materials:{scrap:0,bone:0,coil:0,relic:0},buildings:{},loot:[],log:["Станция обнаружила движение под причалом."]});return rooms.get(code)}
+function snap(r){return {code:r.code,bank:r.bank,day:r.day,night:r.night,weather:r.weather,players:Object.values(r.players),catches:Object.entries(r.catches).map(([owner,c])=>({...c,owner,ownerName:r.players[owner]?.name||"Напарник"})),materials:r.materials,buildings:r.buildings,loot:r.loot,log:r.log,modules,builds,fish:fish.map(f=>({id:f.id,name:f.name,value:f.value,kind:f.kind}))}}
+function send(r){io.to(r.code).emit("state",snap(r))}
+function log(r,t){r.log.unshift(t);r.log=r.log.slice(0,6);r.message=t;send(r)}
+function pair(s){let r=rooms.get(s.data.room);return r&&r.players[s.id]?{r,p:r.players[s.id]}:null}
+function notify(s,t){s.emit("toast",t)}
+function action(s,type,d){let q=pair(s);if(!q)return;let r=q.r,p=q.p,other=Object.entries(r.players).find(([id,x])=>id!==s.id);
+if(type==="cast"){if(!p.alive||r.catches[s.id])return;let pool=fish.filter(f=>r.day>1||f.kind==="fish");if(r.night)pool=pool.filter(f=>f.value>30);let f=pool[Math.floor(Math.random()*pool.length)]||fish[0];r.catches[s.id]={fish:f,progress:0,tension:18,stamina:100,age:0,stun:0};p.status="Вываживание";log(r,p.name+": ПОКЛЁВКА — "+f.name);}
+if(type==="reel"&&r.catches[s.id]&&p.alive){let c=r.catches[s.id],dir=d.dir,b=p.modules.includes("relic")?1.9:p.modules.includes("tungsten")?1.55:p.modules.includes("hydraulic")?1.25:1,w=r.buildings.winch?.82:1;if(dir==="pull"){c.progress+=8*b;c.tension+=c.fish.pull*.48*w;c.stamina-=8}if(dir==="ease"){c.tension-=16;c.stamina=Math.min(100,c.stamina+9);c.progress+=1}if(dir==="left"||dir==="right"){c.tension-=5;c.progress+=2;c.stamina-=2}if(dir==="burst"&&c.stamina>=25){c.progress+=17*b;c.tension+=14;c.stamina-=25;c.stun=2}c.tension=Math.max(0,Math.min(115,c.tension));c.stamina=Math.max(0,Math.min(100,c.stamina));if(c.tension>=100){delete r.catches[s.id];p.hp=Math.max(0,p.hp-16);if(!p.hp)p.alive=false;p.status="Трос оборван";log(r,p.name+": трос лопнул! -16 HP.")}else if(c.progress>=100){delete r.catches[s.id];let value=Math.round(c.fish.value*(r.night?1.25:1));r.bank+=value;r.materials.scrap+=Math.random()<.55?1:0;if(c.fish.kind==="monster")r.materials.relic++;if(["pike","catfish","bell"].includes(c.fish.id))r.materials.bone++;if(c.fish.id==="eel")r.materials.coil++;p.xp+=12;p.status="Улов доставлен";log(r,"ПОЙМАНО: "+c.fish.name+" · общий банк +$"+value)}else send(r)}
+if(type==="assist"&&other){let c=r.catches[other[0]],op=other[1];if(c){c.tension=Math.max(0,c.tension-23);c.progress=Math.min(98,c.progress+10);c.stamina=Math.min(100,c.stamina+15);c.stun=1;log(r,p.name+" помогает удержать трос напарника!")}else if(op.hp<op.maxHp){op.hp=Math.min(op.maxHp,op.hp+15);log(r,p.name+" перевязал напарника: +15 HP")}}
+if(type==="revive"&&other&&!other[1].alive&&p.alive){other[1].alive=true;other[1].hp=35;other[1].status="Поднят";log(r,p.name+" поднял напарника с причала!")}
+if(type==="dodge"&&p.alive){p.dodge=2;send(r)}
+if(type==="abandon"&&r.catches[s.id]){delete r.catches[s.id];p.hp=Math.max(0,p.hp-8);if(!p.hp)p.alive=false;log(r,p.name+" бросил добычу и получил травму.")}
+if(type==="buy"&&p.alive){let m=modules.find(x=>x.id===d.id);if(!m||p.modules.includes(m.id))return;if(r.bank<m.cost)return notify(s,"Недостаточно денег в общем банке.");r.bank-=m.cost;p.modules.push(m.id);if(m.id==="armor")p.maxHp+=35;p.hp=Math.min(p.maxHp,p.hp+20);log(r,p.name+" установил модуль: "+m.name)}
+if(type==="build"&&p.alive){let b=builds.find(x=>x.id===d.id);if(!b)return;if(r.buildings[b.id])return notify(s,"Постройка уже возведена.");if(r.bank<b.cost)return notify(s,"Не хватает средств.");r.bank-=b.cost;r.buildings[b.id]=1;log(r,"БАЗА УЛУЧШЕНА: "+b.name)}
+if(type==="scavenge"&&p.alive){if(p.scavenged)return notify(s,"Сектор уже обыскан.");p.scavenged=true;let k=Math.random()<.08?"relic":Math.random()<.22?"coil":Math.random()<.5?"bone":"scrap",names={scrap:"Медный лом",bone:"Речная кость",coil:"Катушка",relic:"Артефакт"};r.loot.push({id:Math.random().toString(36).slice(2),kind:k,name:names[k],x:(Math.random()-.5)*8,z:-4-Math.random()*10});log(r,p.name+" обыскал берег. Что-то звякнуло в темноте.")}
+if(type==="collect"){let i=r.loot.findIndex(x=>x.id===d.id);if(i<0)return;let item=r.loot.splice(i,1)[0];r.materials[item.kind]++;log(r,p.name+" подобрал: "+item.name)}
+if(type==="sell"){let val=r.materials.scrap*28+r.materials.bone*45+r.materials.coil*70+r.materials.relic*115;if(!val)return notify(s,"Нет материалов для продажи.");r.bank+=val;r.materials={scrap:0,bone:0,coil:0,relic:0};log(r,"Снабженец принял материалы: +$"+val)}
+if(type==="rest"){p.hp=Math.min(p.maxHp,p.hp+25);p.status="Передышка";send(r)}
+}
+io.on("connection",s=>{s.on("join",d=>{let code=String(d.code||"NORA7").toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,6);if(code.length<4)return notify(s,"Код комнаты — минимум 4 символа.");let r=getRoom(code);if(Object.keys(r.players).length>=2&&!r.players[s.id])return notify(s,"Комната уже заполнена.");let name=String(d.name||"Нудлер").slice(0,16);r.players[s.id]={id:s.id,name,hp:100,maxHp:100,alive:true,status:"На базе",modules:[],xp:0,scavenged:false,x:0,z:0};s.join(code);s.data.room=code;s.emit("joined",{code});log(r,name+" прибыл на станцию.")});s.on("act",d=>{if(d&&d.type)action(s,d.type,d.data||{})});s.on("move",d=>{let q=pair(s);if(!q||!q.p.alive)return;q.p.x=Math.max(-7,Math.min(7,+d.x||0));q.p.z=Math.max(-14,Math.min(4,+d.z||0));send(q.r)});s.on("disconnect",()=>{let q=pair(s);if(!q)return;delete q.r.players[s.id];delete q.r.catches[s.id];if(!Object.keys(q.r.players).length)rooms.delete(q.r.code);else log(q.r,q.p.name+" покинул станцию.")})});
+setInterval(()=>{for(let r of rooms.values()){for(let [id,c] of Object.entries(r.catches)){let p=r.players[id];if(!p)continue;c.age++;if(c.stun>0)c.stun--;else{c.tension+=c.fish.pull*.1*(r.buildings.winch?.65:1);if(c.fish.kind==="monster"&&c.age%8===0){let dmg=Math.max(1,c.fish.damage-(p.modules.includes("ward")?10:0));p.hp=Math.max(0,p.hp-dmg);p.status="Атака из воды";if(!p.hp){p.alive=false;delete r.catches[id];r.log.unshift(p.name+" утянут под воду!")}}}if(c.tension>=100){delete r.catches[id];p.hp=Math.max(0,p.hp-18);if(!p.hp)p.alive=false;r.log.unshift(p.name+": трос оборван!")}}if(r.buildings.net&&Math.random()<.025)r.bank+=9;if(Math.random()<.002){r.night=!r.night;r.day++;r.weather=["Туман","Морось","Чёрный дождь"][Math.floor(Math.random()*3)];r.log.unshift("Погода изменилась: "+r.weather)}io.to(r.code).emit("state",snap(r))}},1000);
+server.listen(process.env.PORT||3000,"0.0.0.0",()=>console.log("NORA co-op server ready"));
